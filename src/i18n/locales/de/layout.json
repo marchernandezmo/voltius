@@ -322,6 +322,7 @@
       "themesTools": "Designs & Werkzeuge · {{theme}}",
       "minimize": "Minimieren",
       "maximize": "Maximieren",
+      "restore": "Fenster wiederherstellen",
       "close": "Schließen",
       "newSession": "Neue Sitzung",
       "renameTab": "Tab umbenennen",

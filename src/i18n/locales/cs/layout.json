@@ -332,6 +332,7 @@
       "themesTools": "Motivy a nástroje · {{theme}}",
       "minimize": "Minimalizovat",
       "maximize": "Maximalizovat",
+      "restore": "Obnovit velikost okna",
       "close": "Zavřít",
       "newSession": "Nová relace",
       "renameTab": "Přejmenovat kartu",

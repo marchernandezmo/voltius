@@ -322,6 +322,7 @@
       "themesTools": "Temalar ve araçlar · {{theme}}",
       "minimize": "Simge durumuna küçült",
       "maximize": "Ekranı kapla",
+      "restore": "Pencereyi geri yükle",
       "close": "Kapat",
       "newSession": "Yeni oturum",
       "renameTab": "Sekmeyi yeniden adlandır",

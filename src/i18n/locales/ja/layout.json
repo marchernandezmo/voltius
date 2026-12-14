@@ -322,6 +322,7 @@
       "themesTools": "テーマとツール · {{theme}}",
       "minimize": "最小化",
       "maximize": "最大化",
+      "restore": "ウィンドウを元に戻す",
       "close": "閉じる",
       "newSession": "新しいセッション",
       "renameTab": "タブの名前を変更",

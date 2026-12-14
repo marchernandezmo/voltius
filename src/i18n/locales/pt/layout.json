@@ -327,6 +327,7 @@
       "themesTools": "Temas e ferramentas · {{theme}}",
       "minimize": "Minimizar",
       "maximize": "Maximizar",
+      "restore": "Restaurar janela",
       "close": "Fechar",
       "newSession": "Nova sessão",
       "renameTab": "Renomear aba",

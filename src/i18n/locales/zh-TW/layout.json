@@ -317,6 +317,7 @@
       "themesTools": "主題與工具 · {{theme}}",
       "minimize": "最小化",
       "maximize": "最大化",
+      "restore": "還原視窗",
       "close": "關閉",
       "newSession": "新工作階段",
       "renameTab": "重新命名分頁",

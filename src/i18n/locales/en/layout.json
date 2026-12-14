@@ -322,6 +322,7 @@
       "themesTools": "Themes & tools · {{theme}}",
       "minimize": "Minimize",
       "maximize": "Maximize",
+      "restore": "Restore window",
       "close": "Close",
       "newSession": "New session",
       "renameTab": "Rename tab",

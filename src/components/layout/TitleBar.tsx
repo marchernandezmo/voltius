@@ -28,6 +28,7 @@ import { useWorkspaceWindow } from "@/stores/workspaceWindowScope";
 import { useWindowSessions } from "@/stores/terminalWindowStore";
 import { terminalWindowMenu } from "@/services/terminalWindows";
 import { nativeWindowOf } from "@/services/focusWorkspaceWindow";
+import { useWindowMaximized } from "@/hooks/useWindowMaximized";
 import { mergeTitlebarItems } from "@/utils/titlebarOrder";
 import { orderPinnedFirst } from "@/utils/pinnedOrder";
 import { useAllConnections } from "@/hooks/useAllConnections";
@@ -61,6 +62,7 @@ function splitTitle(t: TFunction, label: string, more: number): string {
 
 export default function TitleBar() {
   const scope = useWorkspaceWindow();
+  const maximized = useWindowMaximized(scope);
   const { t } = useTranslation();
   const setActiveNav = useUIStore((s) => s.setActiveNav);
   const leaveTerminal = useUIStore((s) => s.leaveTerminal);
@@ -606,8 +608,8 @@ export default function TitleBar() {
         <TitleBarBtn onClick={() => void nativeWindowOf(scope).then((w) => w?.minimize())} title={t("layout.titleBar.minimize")}>
           <Icon icon="lucide:minus" width={20} />
         </TitleBarBtn>
-        <TitleBarBtn onClick={() => void nativeWindowOf(scope).then((w) => w?.toggleMaximize())} title={t("layout.titleBar.maximize")}>
-          <Icon icon="lucide:square" width={15} />
+        <TitleBarBtn onClick={() => void nativeWindowOf(scope).then((w) => w?.toggleMaximize())} title={t(maximized ? "layout.titleBar.restore" : "layout.titleBar.maximize")}>
+          <Icon icon={maximized ? "lucide:copy" : "lucide:square"} width={15} />
         </TitleBarBtn>
         <TitleBarBtn onClick={() => void nativeWindowOf(scope).then((w) => w?.close())} title={t("layout.titleBar.close")}>
           <Icon icon="lucide:x" width={20} />

@@ -327,6 +327,7 @@
       "themesTools": "Thèmes et outils · {{theme}}",
       "minimize": "Réduire",
       "maximize": "Agrandir",
+      "restore": "Restaurer la fenêtre",
       "close": "Fermer",
       "newSession": "Nouvelle session",
       "renameTab": "Renommer l'onglet",
