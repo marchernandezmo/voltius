@@ -690,7 +690,7 @@ mod tests {
         let files = read_openssh(home.path(), None, PrivateKeys::Read);
         let plain = &files.includes["conf.d/*"];
         assert_eq!(plain.len(), 1);
-        assert!(plain[0].path.ends_with("conf.d/a"));
+        assert!(Path::new(&plain[0].path).ends_with(Path::new("conf.d").join("a")));
         assert_eq!(files.includes["conf.d/.*"].len(), 2);
     }
 
