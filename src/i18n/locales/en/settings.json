@@ -375,6 +375,7 @@
             "os-login": "Protected by your device login.",
             "no-password": "Protected by your device login. Set a master password to bind the key to this device's hardware."
           },
+          "strictTpm": "Your organization requires a verified TPM-backed Windows Hello key. If verification fails, enter your master password.",
           "keyProtection": {
             "hardware": "Bound to this device's TPM.",
             "software": "Bound to Windows Hello. This device has no usable TPM, so Windows keeps the key in software.",

@@ -384,6 +384,7 @@
             "os-login": "Protégée par la connexion de votre appareil.",
             "no-password": "Protégée par la connexion de votre appareil. Définissez un mot de passe principal pour lier la clé au matériel de cet appareil."
           },
+          "strictTpm": "Votre organisation exige une clé Windows Hello vérifiée et protégée par le TPM. Si la vérification échoue, saisissez votre mot de passe maître.",
           "keyProtection": {
             "hardware": "Liée au TPM de cet appareil.",
             "software": "Liée à Windows Hello. Cet appareil n'a pas de TPM utilisable : Windows garde donc la clé en logiciel.",

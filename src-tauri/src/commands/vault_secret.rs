@@ -89,6 +89,7 @@ pub async fn get(store: &impl Store, sealer: &impl Sealer, reason: &str) -> Read
     match state(store) {
         Err(_) => read(SealStatus::Failed, None),
         Ok(State::None) => read(SealStatus::None, None),
+        Ok(State::Plain) if sealer.requires_hardware() => read(SealStatus::Unavailable, None),
         Ok(State::Plain) => match store.get(PLAIN) {
             Ok(v) => read(SealStatus::Ok, v),
             Err(_) => read(SealStatus::Failed, None),
@@ -128,7 +129,9 @@ pub async fn set(
         Err(_) => return SealStatus::Failed,
         Ok(State::Sealed) => {}
         Ok(_) => {
-            return match remembers(store).and_then(|keep| replace_with_plain(store, value, keep)) {
+            return match remembers(store)
+                .and_then(|keep| replace_with_plain(store, value, keep && !sealer.requires_hardware()))
+            {
                 Ok(()) => SealStatus::Ok,
                 Err(_) => SealStatus::Failed,
             }
@@ -171,6 +174,12 @@ pub async fn bind(
 }
 
 pub async fn unbind(store: &impl Store, sealer: &impl Sealer, reason: &str) -> SealStatus {
+    if sealer.requires_hardware() {
+        return match clear(store) {
+            Ok(()) => SealStatus::Ok,
+            Err(_) => SealStatus::Failed,
+        };
+    }
     let r = get(store, sealer, reason).await;
     match (r.outcome, r.value) {
         (SealStatus::Ok, Some(v)) => match import(store, State::Plain, &v) {
@@ -239,32 +248,62 @@ pub async fn vault_secret_state() -> Result<State, String> {
 
 #[tauri::command]
 pub async fn vault_secret_seal_available() -> bool {
-    blocking(|| PlatformSealer.available())
+    blocking(|| PlatformSealer::default().available())
 }
 
 #[tauri::command]
-pub async fn vault_secret_key_protection() -> Option<KeyProtection> {
-    blocking(|| PlatformSealer.key_protection())
+pub async fn vault_secret_key_protection(require_tpm: Option<bool>) -> Option<KeyProtection> {
+    blocking(|| PlatformSealer::new(require_tpm.unwrap_or(false)).key_protection())
 }
 
 #[tauri::command]
-pub async fn vault_secret_get(reason: String) -> Read {
-    get(&Keychain, &PlatformSealer, &reason).await
+pub async fn vault_secret_get(reason: String, require_tpm: Option<bool>) -> Read {
+    get(
+        &Keychain,
+        &PlatformSealer::new(require_tpm.unwrap_or(false)),
+        &reason,
+    )
+    .await
 }
 
 #[tauri::command]
-pub async fn vault_secret_set(value: String, reason: String) -> SealStatus {
-    set(&Keychain, &PlatformSealer, &reason, &value).await
+pub async fn vault_secret_set(
+    value: String,
+    reason: String,
+    require_tpm: Option<bool>,
+) -> SealStatus {
+    set(
+        &Keychain,
+        &PlatformSealer::new(require_tpm.unwrap_or(false)),
+        &reason,
+        &value,
+    )
+    .await
 }
 
 #[tauri::command]
-pub async fn vault_secret_bind(value: String, reason: String) -> SealStatus {
-    bind(&Keychain, &PlatformSealer, &reason, &value).await
+pub async fn vault_secret_bind(
+    value: String,
+    reason: String,
+    require_tpm: Option<bool>,
+) -> SealStatus {
+    bind(
+        &Keychain,
+        &PlatformSealer::new(require_tpm.unwrap_or(false)),
+        &reason,
+        &value,
+    )
+    .await
 }
 
 #[tauri::command]
-pub async fn vault_secret_unbind(reason: String) -> SealStatus {
-    unbind(&Keychain, &PlatformSealer, &reason).await
+pub async fn vault_secret_unbind(reason: String, require_tpm: Option<bool>) -> SealStatus {
+    unbind(
+        &Keychain,
+        &PlatformSealer::new(require_tpm.unwrap_or(false)),
+        &reason,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -273,7 +312,18 @@ pub async fn vault_secret_clear() -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn vault_secret_export() -> Result<Option<Exported>, String> {
+pub async fn vault_secret_forget_plain() -> Result<(), String> {
+    Keychain.delete(PLAIN)
+}
+
+#[tauri::command]
+pub async fn vault_secret_export(require_tpm: Option<bool>) -> Result<Option<Exported>, String> {
+    if cfg!(target_os = "windows")
+        && require_tpm.unwrap_or(false)
+        && state(&Keychain)? == State::Plain
+    {
+        return Ok(None);
+    }
     export(&Keychain)
 }
 
@@ -378,6 +428,49 @@ mod tests {
     const W: FakeSealer = FakeSealer(Behaviour::Works);
     const C: FakeSealer = FakeSealer(Behaviour::Cancels);
     const I: FakeSealer = FakeSealer(Behaviour::Invalidated);
+
+    struct StrictSealer;
+
+    impl Sealer for StrictSealer {
+        fn available(&self) -> bool {
+            true
+        }
+        fn requires_hardware(&self) -> bool {
+            true
+        }
+        async fn seal(&self, _reason: &str, _pt: &[u8]) -> SealOutcome {
+            SealOutcome::Unavailable
+        }
+        async fn unseal(&self, _reason: &str, _blob: &[u8]) -> SealOutcome {
+            SealOutcome::Unavailable
+        }
+    }
+
+    #[test]
+    fn strict_sealer_refuses_plain_reads_and_does_not_store_plain_passwords() {
+        let s = MemStore::default();
+        s.set(PLAIN, "old").unwrap();
+        let r = run(get(&s, &StrictSealer, "r"));
+        assert_eq!((r.outcome, r.value), (SealStatus::Unavailable, None));
+        assert_eq!(run(set(&s, &StrictSealer, "r", "new")), SealStatus::Ok);
+        assert_eq!(state(&s), Ok(State::None));
+        assert_eq!(
+            run(bind(&s, &StrictSealer, "r", "new")),
+            SealStatus::Unavailable
+        );
+        assert_eq!(state(&s), Ok(State::None));
+    }
+
+    #[test]
+    fn strict_sealer_preserves_seal_on_unavailable_read_and_never_downgrades() {
+        let s = MemStore::default();
+        assert_eq!(run(bind(&s, &W, "r", "pw")), SealStatus::Ok);
+        let r = run(get(&s, &StrictSealer, "r"));
+        assert_eq!((r.outcome, r.value), (SealStatus::Unavailable, None));
+        assert_eq!(state(&s), Ok(State::Sealed));
+        assert_eq!(run(unbind(&s, &StrictSealer, "r")), SealStatus::Ok);
+        assert_eq!(state(&s), Ok(State::None));
+    }
 
     #[test]
     fn plain_reads_without_prompting() {

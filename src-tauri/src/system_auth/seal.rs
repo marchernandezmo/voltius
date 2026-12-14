@@ -69,13 +69,32 @@ pub trait Sealer {
     fn available(&self) -> bool;
     async fn seal(&self, reason: &str, plaintext: &[u8]) -> SealOutcome;
     async fn unseal(&self, reason: &str, blob: &[u8]) -> SealOutcome;
+    /// Whether this operation must refuse a non-hardware key.
+    fn requires_hardware(&self) -> bool {
+        false
+    }
     /// None when the platform cannot tell or holds no key.
     fn key_protection(&self) -> Option<KeyProtection> {
         None
     }
 }
 
-pub struct PlatformSealer;
+#[derive(Default)]
+pub struct PlatformSealer {
+    #[cfg(target_os = "windows")]
+    pub require_tpm: bool,
+}
+
+impl PlatformSealer {
+    pub fn new(require_tpm: bool) -> Self {
+        #[cfg(not(target_os = "windows"))]
+        let _ = require_tpm;
+        Self {
+            #[cfg(target_os = "windows")]
+            require_tpm,
+        }
+    }
+}
 
 #[cfg(not(any(target_os = "android", target_os = "windows")))]
 impl Sealer for PlatformSealer {

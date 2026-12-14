@@ -31,6 +31,7 @@ import { useSubscriptionStore } from "@/stores/subscriptionStore";
 import { usePlatform } from "@/utils/platform";
 import { canLockVault } from "@/utils/accountMode";
 import { onPolicyLoaded, usePolicyStore, watchPolicyVisibility } from "@/stores/policyStore";
+import { removePlainPasswordsForTpmPolicy } from "@/services/policy/tpmPolicy";
 import { startEnrolledTeamSync } from "@/services/policy/enrolledTeam";
 import { applyPluginPolicy } from "@/plugins/applyPluginEnabled";
 import { applyCliPending, markCliReady } from "@/services/cliBridge";
@@ -118,6 +119,7 @@ export default function SplashScreen({ onReady }: Props) {
       watchPolicyVisibility();
       startEnrolledTeamSync();
       await usePolicyStore.getState().load();
+      await removePlainPasswordsForTpmPolicy().catch(() => console.warn("[policy] TPM cleanup failed"));
       await adoptServerMove();
       if (await finishCliLogout()) return;
       setStep("init", "done");
@@ -224,6 +226,9 @@ export default function SplashScreen({ onReady }: Props) {
       await usePluginRegistryStore.getState().load();
       applySettingDefaults();
       onPolicyLoaded(applySettingDefaults);
+      const enforceTpm = () => void removePlainPasswordsForTpmPolicy().catch(() => console.warn("[policy] TPM cleanup failed"));
+      onPolicyLoaded(enforceTpm);
+      enforceTpm();
     } catch (e) {
       console.warn("[splash] setting defaults failed, continuing to app:", e);
     }

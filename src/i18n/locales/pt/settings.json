@@ -377,6 +377,7 @@
             "os-login": "Protegida pelo login do seu dispositivo.",
             "no-password": "Protegida pelo login do seu dispositivo. Defina uma senha mestra para vincular a chave ao hardware deste dispositivo."
           },
+          "strictTpm": "A sua organização exige uma chave do Windows Hello verificada e protegida pelo TPM. Se a verificação falhar, introduza a palavra-passe principal.",
           "keyProtection": {
             "hardware": "Vinculada ao TPM deste dispositivo.",
             "software": "Vinculada ao Windows Hello. Este dispositivo não tem um TPM utilizável, por isso o Windows guarda a chave em software.",

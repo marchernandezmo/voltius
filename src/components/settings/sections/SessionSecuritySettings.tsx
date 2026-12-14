@@ -13,6 +13,7 @@ import { useSettingState } from "@/components/settings/registry/useSettingState"
 import { IMMEDIATELY, sessionTimeoutLabel, sessionTimeoutOptions, sessionTimeoutValue } from "@/utils/sessionTimeout";
 import { useEffectiveLockSettings } from "@/hooks/useEffectiveLockSettings";
 import { ManagedNote, ManagedWhen, RangeNote } from "@/components/shared/ManagedNote";
+import { WINDOWS_TPM_KEY } from "@/services/policy/tpmPolicy";
 import { inPolicyRange } from "@/services/policy/range";
 import { usePolicyLock, usePolicyRange, type PolicyRange } from "@/stores/policyStore";
 import { lockActionSetting, sessionTimeoutSetting } from "@/stores/securityStore";
@@ -29,6 +30,8 @@ export function SessionSecuritySettings({ mode }: { mode: string | null }) {
   const { t } = useTranslation();
   const platform = usePlatform();
   const isMobile = useIsMobile();
+  const tpmLock = usePolicyLock(WINDOWS_TPM_KEY);
+  const strictTpm = platform === "windows" && tpmLock.locked && tpmLock.value === true;
   const { sessionTimeoutMinutes, lockAction, limit } = useEffectiveLockSettings();
   const timeoutLock = usePolicyLock(sessionTimeoutSetting.key);
   const timeoutRange = usePolicyRange(sessionTimeoutSetting.key);
@@ -45,16 +48,16 @@ export function SessionSecuritySettings({ mode }: { mode: string | null }) {
   const [rememberError, setRememberError] = useState("");
   const [rememberPassword, setRememberPassword] = useState<boolean | null>(null);
   const refreshRemember = () => { void keepsPlainPassword().then(setRememberPassword); };
-  useEffect(refreshRemember, []);
+  useEffect(refreshRemember, [strictTpm]);
 
   useEffect(() => { void systemAuthAvailable().then(setProviderAvailable); }, []);
   const refreshStatus = () => { void bindingStatus(mode).then(setStatus); };
-  useEffect(refreshStatus, [mode, systemAuthUnlock]);
+  useEffect(refreshStatus, [mode, systemAuthUnlock, strictTpm]);
   const [protection, setProtection] = useState<KeyProtection | null>(null);
   useEffect(() => {
     setProtection(null);
     if (status === "bound") void keyProtection().then(setProtection);
-  }, [status]);
+  }, [status, strictTpm]);
 
   const onRememberToggle = async (on: boolean) => {
     setRememberError("");
@@ -190,10 +193,12 @@ export function SessionSecuritySettings({ mode }: { mode: string | null }) {
           <div>
             <p className="text-sm font-medium text-(--t-text-primary)">{t("settings.account.sessionSecurity.rememberPassword.toggle")}</p>
             <p className="text-xs mt-0.5 text-(--t-text-dim)">{t("settings.account.sessionSecurity.rememberPassword.desc")}</p>
+            {strictTpm && <p className="text-xs mt-1 text-(--t-text-muted)"><ManagedNote teams={tpmLock.locked ? tpmLock.teams : []} /></p>}
             {rememberError && <p role="alert" className="text-xs mt-1 text-(--t-status-error)">{rememberError}</p>}
           </div>
           <Toggle
-            checked={rememberPassword}
+            disabled={strictTpm}
+            checked={!strictTpm && rememberPassword}
             onChange={(on) => void onRememberToggle(on)}
             aria-label={t("settings.account.sessionSecurity.rememberPassword.toggle")}
           />
@@ -208,6 +213,7 @@ export function SessionSecuritySettings({ mode }: { mode: string | null }) {
               ? t("settings.account.sessionSecurity.systemAuth.desc", { method: t(systemAuthMethodKey(platform)) })
               : t("settings.account.sessionSecurity.systemAuth.unavailable")}
           </p>
+          {strictTpm && vaultLockable && <p className="text-xs mt-1 text-(--t-text-muted)">{t("settings.account.sessionSecurity.systemAuth.strictTpm")}</p>}
           {systemAuthNeedsRemembered && providerAvailable ? (
             <p className="text-xs mt-1 text-(--t-status-warning)">
               {t("settings.account.sessionSecurity.rememberPassword.systemAuthNeedsIt")}
@@ -221,7 +227,7 @@ export function SessionSecuritySettings({ mode }: { mode: string | null }) {
                 <button
                   type="button"
                   className="ml-1 underline hover:text-(--t-text-primary)"
-                  onClick={() => (rememberPassword === false ? setDialog("enable") : void bindNow(reason).then(refreshStatus))}
+                  onClick={() => (strictTpm || rememberPassword === false ? setDialog("enable") : void bindNow(reason).then(refreshStatus))}
                 >
                   {t("settings.account.sessionSecurity.systemAuth.bindNow")}
                 </button>

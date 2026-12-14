@@ -182,6 +182,24 @@ fn map_attestation(s: KeyCredentialAttestationStatus) -> KeyProtection {
     }
 }
 
+fn protection_of(key: &KeyCredential) -> KeyProtection {
+    key.GetAttestationAsync()
+        .and_then(|op| op.join())
+        .and_then(|r| r.Status())
+        .map_or(KeyProtection::Unknown, map_attestation)
+}
+
+fn hardware_allowed(protection: KeyProtection) -> bool {
+    protection == KeyProtection::Hardware
+}
+
+fn check_hardware(key: &KeyCredential, require_tpm: bool) -> Result<(), SealOutcome> {
+    if require_tpm && !hardware_allowed(protection_of(key)) {
+        return Err(SealOutcome::Unavailable);
+    }
+    Ok(())
+}
+
 // Only a definite answer is kept: a temporary failure is asked again next time.
 static PROTECTION: OnceLock<KeyProtection> = OnceLock::new();
 
@@ -202,8 +220,11 @@ impl Sealer for PlatformSealer {
 
     async fn seal(&self, _reason: &str, plaintext: &[u8]) -> SealOutcome {
         let plaintext = Zeroizing::new(plaintext.to_vec());
+        let require_tpm = self.require_tpm;
         off_runtime(move || {
             let key = hello_key(true)?;
+            // Attest the very key used to seal; never delete the shared Hello key.
+            check_hardware(&key, require_tpm)?;
             let challenge = voltius_crypto::random_bytes(CHALLENGE_LEN);
             Ok(wrap_secret(
                 &sign(&key, &challenge)?,
@@ -219,23 +240,30 @@ impl Sealer for PlatformSealer {
             return SealOutcome::Invalidated;
         };
         let (challenge, sealed) = (challenge.to_vec(), sealed.to_vec());
+        let require_tpm = self.require_tpm;
         off_runtime(move || {
-            let signature = sign(&hello_key(false)?, &challenge)?;
+            let key = hello_key(false)?;
+            // A cached UI status may refer to a key that has since been reset.
+            check_hardware(&key, require_tpm)?;
+            let signature = sign(&key, &challenge)?;
             Ok(unwrap_secret(&signature, &sealed))
         })
         .await
     }
 
+    fn requires_hardware(&self) -> bool {
+        self.require_tpm
+    }
+
     fn key_protection(&self) -> Option<KeyProtection> {
         let key = hello_key(false).ok()?;
+        if self.require_tpm {
+            return Some(protection_of(&key));
+        }
         if let Some(&known) = PROTECTION.get() {
             return Some(known);
         }
-        let protection = key
-            .GetAttestationAsync()
-            .and_then(|op| op.join())
-            .and_then(|r| r.Status())
-            .map_or(KeyProtection::Unknown, map_attestation);
+        let protection = protection_of(&key);
         if protection != KeyProtection::Unknown {
             let _ = PROTECTION.set(protection);
         }
@@ -288,6 +316,15 @@ mod tests {
         assert_eq!(map_attestation(A::NotSupported), KeyProtection::Software);
         assert_eq!(map_attestation(A::TemporaryFailure), KeyProtection::Unknown);
         assert_eq!(map_attestation(A::UnknownError), KeyProtection::Unknown);
+    }
+
+    #[test]
+    fn strict_attestation_fails_closed() {
+        use KeyCredentialAttestationStatus as A;
+        assert!(hardware_allowed(map_attestation(A::Success)));
+        for status in [A::NotSupported, A::TemporaryFailure, A::UnknownError] {
+            assert!(!hardware_allowed(map_attestation(status)));
+        }
     }
 
     fn sealed_body(blob: &SealOutcome) -> &[u8] {

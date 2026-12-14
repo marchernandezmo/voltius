@@ -261,6 +261,21 @@ test("switchToAccount parks the outgoing UI state and restores the incoming one"
   expect(h.restoreAccountUiState).toHaveBeenCalledWith("b");
 });
 
+test("an incoming account's cached strict TPM policy blocks restoring a plaintext snapshot", async () => {
+  activate(CLOUD_A);
+  seed(CLOUD_A, CLOUD_B);
+  const policy = JSON.stringify({ state: { layer: { policy: { "security.requireWindowsTpm": true } } } });
+  vi.stubGlobal("localStorage", { getItem: vi.fn(() => policy) });
+  try {
+    await switchToAccount(CLOUD_B);
+    expect(h.store.master_password).toBeUndefined();
+    expect((await getSavedAccounts()).every((a) => !a.master_password)).toBe(true);
+    expect(h.invoke).not.toHaveBeenCalledWith("vault_secret_import", expect.objectContaining({ kind: "plain" }));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 test("parking the outgoing UI state keeps the rest of its saved entry", async () => {
   activate(CLOUD_A);
   seed(CLOUD_A, CLOUD_B);

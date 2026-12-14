@@ -92,6 +92,13 @@
     "defaultApplied": false
   },
   {
+    "id": "security.requireWindowsTpm",
+    "type": "bool",
+    "lock": "only",
+    "enforced": true,
+    "defaultApplied": false
+  },
+  {
     "id": "sync.domains.themes",
     "type": "bool",
     "enforced": true,

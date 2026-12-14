@@ -1,5 +1,6 @@
 import { getAccountMode, isCurrentMasterPassword, openWithStoredSecret } from "@/services/account";
 import { systemAuthAvailable, systemAuthVerify } from "@/services/appLock";
+import { requiresWindowsTpm, strictPasswordVault } from "@/services/policy/tpmPolicy";
 import { useSecurityStore } from "@/stores/securityStore";
 import { canLockVault } from "@/utils/accountMode";
 import { forgetSavedPlainPasswords } from "@/services/savedAccounts";
@@ -40,12 +41,17 @@ async function bind(password: string, reason: string): Promise<BindOutcome> {
   if (status !== "ok") return status;
   if (await forgetSavedPlainPasswords().then(() => true, () => false)) return "ok";
   // Undo the seal so the device never reads as bound while a switcher entry still holds the password.
+  if (await requiresWindowsTpm()) {
+    await clearSecret().catch(() => {});
+    return "failed";
+  }
   await importSecret({ kind: "plain", value: password }).catch(() => clearSecret()).catch(() => {});
   return "undone";
 }
 
 /** Seals the plain secret; null when there is none or the device can't seal. */
 async function bindPlain(reason: string): Promise<{ status: BindOutcome; password: string } | null> {
+  if (await requiresWindowsTpm()) return null;
   const password = await readPlainSecret().catch(() => null);
   if (!password) return null;
   const status = await bind(password, reason);
@@ -54,7 +60,7 @@ async function bindPlain(reason: string): Promise<{ status: BindOutcome; passwor
 
 export async function canReadPasswordWithSystemAuth(): Promise<boolean> {
   const state = await secretState().catch(() => "none" as const);
-  return state === "sealed" || (state === "plain" && (await systemAuthAvailable()));
+  return state === "sealed" || (state === "plain" && !(await requiresWindowsTpm()) && (await systemAuthAvailable()));
 }
 
 /** The stored master password, given only once the OS confirms the user. */
@@ -69,6 +75,7 @@ export async function readPasswordWithSystemAuth(
     if (read.outcome === "ok" && read.value) return { outcome: "ok", password: read.value };
     return refused(read.outcome === "none" || read.outcome === "ok" ? "declined" : read.outcome);
   }
+  if (await requiresWindowsTpm()) return refused("unavailable");
   const verified = await systemAuthVerify(reason);
   if (verified !== "ok") return refused(verified);
   const password = await readPlainSecret().catch(() => null);
@@ -92,11 +99,18 @@ export async function unlockWithSystemAuth(reason: string): Promise<UnlockOutcom
   }
   if (opened === "server-blocked") return opened;
   if (opened !== "ok") return "failed";
-  if (!(await wantsBinding())) await importSecret({ kind: "plain", value: password }).catch(() => {});
+  if (!(await wantsBinding()) && !(await requiresWindowsTpm())) {
+    await importSecret({ kind: "plain", value: password }).catch(() => {});
+  }
   return "ok";
 }
 
 export async function verifyForLockScreen(reason: string): Promise<UnlockOutcome> {
+  if (await strictPasswordVault().catch(() => true)) {
+    // A presence-only prompt does not prove that a TPM-backed key was used.
+    const { outcome } = await readPasswordWithSystemAuth(reason);
+    return outcome;
+  }
   if ((await secretState().catch(() => "none")) === "plain" && (await wantsBinding())) {
     const bound = await bindPlain(reason);
     if (bound) return promptPassed(bound.status) ? "ok" : reported(bound.status);
@@ -125,7 +139,7 @@ export async function enableBinding(password: string, reason: string): Promise<"
 export async function disableBinding(reason: string): Promise<UnlockOutcome> {
   if ((await secretState().catch(() => "sealed")) !== "sealed") return "ok";
   // Unsealing would only yield a plain copy this device refuses to keep, so skip the prompt.
-  if (!(await keepsPlainPassword())) {
+  if (await requiresWindowsTpm() || !(await keepsPlainPassword())) {
     await clearSecret();
     return "ok";
   }

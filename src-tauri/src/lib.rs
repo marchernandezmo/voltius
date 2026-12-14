@@ -472,6 +472,7 @@ pub fn run() {
             commands::vault_secret::vault_secret_bind,
             commands::vault_secret::vault_secret_unbind,
             commands::vault_secret::vault_secret_clear,
+            commands::vault_secret::vault_secret_forget_plain,
             commands::vault_secret::vault_secret_export,
             commands::vault_secret::vault_secret_import,
             commands::vault_secret::vault_secret_store_device_key,

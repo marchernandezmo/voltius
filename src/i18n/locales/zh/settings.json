@@ -250,6 +250,7 @@
             "os-login": "受设备登录保护。",
             "no-password": "受设备登录保护。设置主密码后即可将密钥绑定到此设备的硬件。"
           },
+          "strictTpm": "你的组织要求使用已验证的 TPM 保护的 Windows Hello 密钥。如果验证失败，请输入主密码。",
           "keyProtection": {
             "hardware": "已绑定到此设备的 TPM。",
             "software": "已绑定到 Windows Hello。此设备没有可用的 TPM，因此 Windows 以软件方式保存密钥。",

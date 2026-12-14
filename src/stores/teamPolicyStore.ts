@@ -3,6 +3,8 @@ import { persist } from "zustand/middleware";
 import type { MergedLayer } from "@/services/policy/mergeLayers";
 import { lockPolicyDoc } from "@/services/lockPolicy";
 
+export const TEAM_POLICY_STORAGE_KEY = "voltius-team-policy";
+
 interface TeamPolicyStore {
   layer: MergedLayer | null;
   inputs: string;
@@ -16,7 +18,7 @@ export const useTeamPolicyStore = create<TeamPolicyStore>()(
       inputs: "",
       setLayer: (layer, inputs) => set({ layer, inputs }),
     }),
-    { name: "voltius-team-policy", version: 1, partialize: (s) => ({ layer: s.layer, inputs: s.inputs }) },
+    { name: TEAM_POLICY_STORAGE_KEY, version: 1, partialize: (s) => ({ layer: s.layer, inputs: s.inputs }) },
   ),
 );
 

@@ -8,6 +8,7 @@ import {
   type PersistedAccountUiState,
 } from "@/stores/persistedAccountUiState";
 import { instanceLabel } from "@/utils/serverInstance";
+import { requiresWindowsTpm, restoredAccountRequiresWindowsTpm } from "./policy/tpmPolicy";
 import { serverAllowed, serverMove } from "./policy/serverPolicy";
 import { AccountAlreadyActiveError, AccountNotSavedError, ServerBlockedError } from "./accountErrors";
 import { ACCOUNT_CACHE_KEYS } from "./accountCacheKeys";
@@ -356,6 +357,7 @@ async function swapOutSession(restore: string): Promise<boolean> {
 }
 
 async function installSession(account: SavedAccount, restored: boolean): Promise<void> {
+  const strictOutgoing = await requiresWindowsTpm();
   await lockVault();
 
   // Clear every account-scoped keychain entry before writing the target's — the
@@ -376,9 +378,11 @@ async function installSession(account: SavedAccount, restored: boolean): Promise
     const value = account[key];
     if (value) await keychainSet(key, value);
   }
-  if (account.master_password_sealed) await importSecret({ kind: "sealed", value: account.master_password_sealed });
-  else if (account.master_password) await importSecret({ kind: "plain", value: account.master_password });
   restoreAccountUiState(account.account_id);
+  const strict = strictOutgoing || await requiresWindowsTpm() || await restoredAccountRequiresWindowsTpm();
+  if (account.master_password_sealed) await importSecret({ kind: "sealed", value: account.master_password_sealed });
+  else if (account.master_password && !strict) await importSecret({ kind: "plain", value: account.master_password });
+  if (strict) await forgetSavedPlainPasswords();
   notifyAccountModeChanged();
 }
 

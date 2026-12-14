@@ -33,7 +33,7 @@ vi.mock("@/utils/platform", async () => ({
 
 import { SessionSecuritySettings } from "./SessionSecuritySettings";
 import { useSecurityStore } from "@/stores/securityStore";
-import { resetPolicy } from "@/test/policy";
+import { resetPolicy, withTeamPolicy } from "@/test/policy";
 
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 const toggle = () => screen.getByRole("switch", { name: "settings.account.sessionSecurity.systemAuth.toggle" });
@@ -128,4 +128,15 @@ test("an unbound device offers Bind now", async () => {
   fireEvent.click(screen.getByText("settings.account.sessionSecurity.systemAuth.bindNow"));
   await flush();
   expect(h.bindNow).toHaveBeenCalledWith("layout.appLock.sealReason");
+});
+
+
+test("strict TPM team policy disables remembering on Windows and explains manual fallback", async () => {
+  withTeamPolicy({ "security.requireWindowsTpm": true });
+  render(<SessionSecuritySettings mode="local" />);
+  await flush();
+  const remember = screen.getByRole("switch", { name: "settings.account.sessionSecurity.rememberPassword.toggle" });
+  expect(remember.getAttribute("aria-checked")).toBe("false");
+  expect((remember as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByText("settings.account.sessionSecurity.systemAuth.strictTpm")).toBeTruthy();
 });

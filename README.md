@@ -47,7 +47,7 @@ No account required. Everything below is free, forever.
 - **Import & export** — From Termius, MobaXterm, PuTTY/KiTTY, SecureCRT, ZOC, Remmina, `.rdp` files or CSV; export as open JSON.
 
 **Security & automation**
-- **Encrypted vault, 2FA & app lock** — Authenticator app and passkeys; biometric lock on desktop and Android.
+- **Encrypted vault, 2FA & app lock** — Authenticator app and passkeys; biometric lock on desktop and Android. On Windows, managed devices may set `"security.requireWindowsTpm": true` in the policy document to require successful TPM attestation for Windows Hello binding and unlock of password-protected vaults. If attestation is unavailable, unlock with the master password; the app does not keep plaintext master passwords while this policy applies.
 - **MCP server** — 103 tools for Claude Code, Cursor or VS Code. Off by default, local only. [More →](https://voltius.app/blog/mcp-server)
 - **Plugins & themes** — [Official registry](https://github.com/VoltiusApp/marketplace) or your own repo; built-in theme editor.
 - **CLI & machine policy** — Script setup with `voltius-cli`, lock settings per machine, push policy via MDM. [Docs →](https://docs.voltius.app/reference/cli/)

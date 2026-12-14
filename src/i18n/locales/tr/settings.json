@@ -388,6 +388,7 @@
             "os-login": "Cihaz girişinizle korunuyor.",
             "no-password": "Cihaz girişinizle korunuyor. Anahtarı bu cihazın donanımına bağlamak için bir ana parola belirleyin."
           },
+          "strictTpm": "Kuruluşunuz TPM korumalı olduğu doğrulanmış bir Windows Hello anahtarı gerektiriyor. Doğrulama başarısız olursa ana parolanızı girin.",
           "keyProtection": {
             "hardware": "Bu cihazın TPM'ine bağlı.",
             "software": "Windows Hello'ya bağlı. Bu cihazda kullanılabilir bir TPM yok, bu yüzden Windows anahtarı yazılımda tutuyor.",
