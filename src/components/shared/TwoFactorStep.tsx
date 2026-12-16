@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@iconify/react";
 import { PasskeyCancelledError, cancelPasskeyRoundTrip, passkeyRoundTrip } from "@/services/passkeyRoundTrip";
-import { TwoFactorRequiredError, type TwoFactorMethod, type TwoFactorProof } from "@/services/twoFactorProof";
+import { TwoFactorRequiredError, AccountReactivationRequiredError, type TwoFactorMethod, type TwoFactorProof } from "@/services/twoFactorProof";
 
 export interface TwoFactorEntry {
   recovery: boolean;
@@ -111,6 +111,7 @@ export function TwoFactorField({ entry, onChange, inputClassName, autoFocus, met
 
 export interface TwoFactorChallenge {
   methods: TwoFactorMethod[];
+  reactivation?: { sendCode: () => Promise<string>; complete: (challengeId: string, code: string) => Promise<void> };
   /** Rejects with the message to show; resolving means the sign-in went through. */
   resume: (proof: TwoFactorProof) => Promise<void>;
   passkey: () => Promise<TwoFactorProof>;
@@ -128,6 +129,11 @@ export function useTwoFactorChallenge() {
       await after(await work());
       setChallenge(null);
     } catch (e) {
+      if (e instanceof AccountReactivationRequiredError) {
+        const step = e as AccountReactivationRequiredError<T>;
+        setChallenge({ methods: [], reactivation: { sendCode: step.sendCode, complete: (id, code) => track(() => run(() => step.complete(id, code), after)) }, resume: async () => {}, passkey: async () => { throw new Error("Not a passkey challenge"); } });
+        return;
+      }
       if (!(e instanceof TwoFactorRequiredError)) throw e;
       const step = e as TwoFactorRequiredError<T>;
       setChallenge({
@@ -141,7 +147,43 @@ export function useTwoFactorChallenge() {
 }
 
 /** The code form a sign-in falls into when the account has two-factor on. */
-export function TwoFactorStep({ challenge, onCancel, inputClassName, buttonClassName = "py-2" }: {
+interface StepProps { challenge: TwoFactorChallenge; onCancel: () => void; inputClassName: string; buttonClassName?: string }
+
+export function TwoFactorStep(props: StepProps) {
+  if (props.challenge.reactivation) return <ReactivationStep {...props} step={props.challenge.reactivation} />;
+  return <AuthenticatorStep {...props} />;
+}
+
+function ReactivationStep({ step, onCancel, inputClassName }: StepProps & { step: NonNullable<TwoFactorChallenge["reactivation"]> }) {
+  const { t } = useTranslation();
+  const [id, setId] = useState("");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const send = async () => {
+    setBusy(true); setError("");
+    try { setId(await step.sendCode()); setCode(""); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  };
+  const finish = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setError("");
+    try { await step.complete(id, code); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  };
+  return <form className="w-full space-y-3" onSubmit={finish}>
+    <p className="text-sm text-(--t-text-secondary)">{t("shared.accountLifecycle.reactivatePrompt")}</p>
+    {id ? <><label className="block text-xs">{t("shared.accountLifecycle.emailCode")}
+      <input className={inputClassName} value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" inputMode="numeric" maxLength={6} autoFocus disabled={busy} />
+    </label><button type="submit" disabled={busy || !/^\d{6}$/.test(code)} className="btn btn-primary w-full py-2">{t("shared.accountLifecycle.reactivate")}</button></> : null}
+    <button type="button" className={`btn ${id ? "btn-secondary" : "btn-primary"} w-full py-2`} disabled={busy} onClick={() => void send()}>{t(id ? "shared.accountLifecycle.resendCode" : "shared.accountLifecycle.sendCode")}</button>
+    {error && <p className="text-xs text-(--t-status-error)">{error}</p>}
+    <button type="button" className="btn btn-ghost w-full py-2" disabled={busy} onClick={onCancel}>{t("common.action.cancel")}</button>
+  </form>;
+}
+
+function AuthenticatorStep({ challenge, onCancel, inputClassName, buttonClassName = "py-2" }: {
   challenge: TwoFactorChallenge;
   onCancel: () => void;
   inputClassName: string;

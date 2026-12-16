@@ -28,7 +28,7 @@ import { invitationRefusal, RegistrationClosedError } from "./teamInvitation";
 import { adoptSessionTokens, authDevice, refreshAccessToken } from "./authTokens";
 import { fetchAuth } from "./authFetch";
 export { adoptSessionTokens } from "./authTokens";
-import { proofBody, twoFactorError, TwoFactorRequiredError, type TwoFactorProof } from "./twoFactorProof";
+import { proofBody, twoFactorError, TwoFactorRequiredError, AccountReactivationRequiredError, type TwoFactorProof } from "./twoFactorProof";
 import {
   authChallenge, authErrorToError, authLogin, authPasskeyStart, authSecondFactor, type LoginData, type Refused,
 } from "./authClient";
@@ -299,7 +299,26 @@ async function serverLogin<T>(
   refused: string | Refused,
   then: (data: LoginData) => Promise<T>,
 ): Promise<T> {
-  const step = await authLogin(serverUrl, accountId, authKey).catch(failWith(refused));
+  const step = await authLogin(serverUrl, accountId, authKey).catch((e: unknown) => {
+    if ((e as { code?: string } | null)?.code === "ACCOUNT_VOLUNTARILY_SUSPENDED") {
+      const request = async (path: string, data: object) => {
+        const res = await fetchWithTimeout(`${serverUrl}/v1/auth/account/reactivate${path}`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ account_id: accountId, auth_key: authKey, ...data }),
+        });
+        if (!res.ok) throw await lifecycleFailure(res);
+        return res;
+      };
+      throw new AccountReactivationRequiredError<T>(
+        async () => (await (await request("/request", { confirmation: "REACTIVATE" })).json()).challenge_id,
+        async (challenge_id, email_code) => {
+          await request("", { challenge_id, email_code });
+          return serverLogin(serverUrl, accountId, authKey, refused, then);
+        },
+      );
+    }
+    return failWith(refused)(e);
+  });
   if (step.kind === "signed") return then(step.data);
   const second = <R>(call: Promise<R>) => call.catch(failWith(refused, "second"));
   throw new TwoFactorRequiredError<T>(
@@ -623,12 +642,57 @@ export async function logout(): Promise<void> {
  * `deleteAccountFailure`). On any failure the session is left intact, since
  * the account still exists.
  */
-export async function deleteAccount(): Promise<void> {
+export interface AccountActionConfirmation { challenge_id: string; email_code: string }
+
+async function lifecycleFailure(res: Response): Promise<Error> {
+  const body: { error?: string } = await res.json().catch(() => ({}));
+  const keys: Record<string, string> = {
+    ACCOUNT_CODE_REQUIRED: "codeRequired", ACCOUNT_CODE_INVALID: "invalidCode",
+    ACCOUNT_CODE_RATE_LIMITED: "rateLimited", ACCOUNT_EMAIL_UNAVAILABLE: "mailUnavailable",
+    ACCOUNT_CONFIRMATION_MISMATCH: "confirmationMismatch", ACCOUNT_SUSPENSION_OWNS_TEAM: "ownsTeam",
+    ACCOUNT_SUSPENSION_RENEWING_SUBSCRIPTION: "renewingSubscription", ACCOUNT_AUTH_INVALID: "wrongPassword",
+  };
+  return new Error(i18n.t(`shared.accountLifecycle.${keys[body?.error ?? ""] ?? (res.status === 401 ? "wrongPassword" : "failed")}`, { status: res.status }));
+}
+
+export async function requestAccountActionCode(action: "delete" | "suspend", confirmation: string, password: string): Promise<string> {
+  const [server, accountId] = await Promise.all([keychainGet("server_url"), keychainGet("account_id")]);
+  if (!server || !accountId) throw new Error(i18n.t("common.error.notConnectedToServer"));
+  const { auth_key } = await deriveKeys(password, accountId);
+  const res = await fetchAuth(`${server}/v1/auth/account/confirmation`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, confirmation, auth_key }),
+  });
+  if (!res.ok) throw await lifecycleFailure(res);
+  return (await res.json()).challenge_id;
+}
+
+export async function suspendAccount(confirmation: AccountActionConfirmation): Promise<void> {
+  const server = await keychainGet("server_url");
+  if (!server) throw new Error(i18n.t("common.error.notConnectedToServer"));
+  const res = await fetchAuth(`${server}/v1/auth/account/suspend`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(confirmation),
+  });
+  if (!res.ok) throw await lifecycleFailure(res);
+  // Unlike deletion/sign-out, do not erase a local-first vault: free accounts
+  // and unsynced changes may have no server copy. Require reactivation before
+  // a cloud session can be opened again.
+  const { stopRealtimeSync } = await import("@/services/sync");
+  stopRealtimeSync();
+  const { onSessionEnd } = await import("@/services/teamDataManager");
+  onSessionEnd();
+  await Promise.all([keychainDelete("jwt"), keychainDelete("refresh_token")]);
+  await lockVaultSession();
+}
+
+export async function deleteAccount(confirmation?: AccountActionConfirmation): Promise<void> {
   const serverUrl = await keychainGet("server_url");
   if (!serverUrl) throw new Error(i18n.t("common.error.notConnectedToServer"));
-  const res = await fetchAuth(`${serverUrl}/v1/auth/account`, { method: "DELETE" });
+  const res = await fetchAuth(`${serverUrl}/v1/auth/account`, { method: "DELETE", ...(confirmation && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(confirmation) }) });
   if (!res.ok) {
     const body: unknown = await res.json().catch(() => null);
+    if (typeof (body as { error?: unknown } | null)?.error === "string" && (body as { error: string }).error.startsWith("ACCOUNT_CODE_")) {
+      throw await lifecycleFailure(new Response(JSON.stringify(body), { status: res.status }));
+    }
     const { key, params } = deleteAccountFailure(res.status, body);
     throw new Error(i18n.t(key, params));
   }

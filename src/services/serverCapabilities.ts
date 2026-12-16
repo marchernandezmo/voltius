@@ -24,6 +24,7 @@ interface ServerCapabilities {
   multiOwner: boolean;
   permissionPreview: boolean;
   emailDelivery: boolean;
+  accountLifecycle: boolean;
 }
 
 const UNKNOWN: ServerCapabilities = {
@@ -36,6 +37,7 @@ const UNKNOWN: ServerCapabilities = {
   multiOwner: false,
   permissionPreview: false,
   emailDelivery: true,
+  accountLifecycle: false,
 };
 const useServerCapabilities = create<ServerCapabilities>(() => UNKNOWN);
 
@@ -44,7 +46,7 @@ let inFlight: Promise<void> | null = null;
 
 async function loadCapabilities(): Promise<void> {
   try {
-    const { team_secret_types: types, two_factor, passkeys, wrapped_secrets_cas, billing_enabled, multi_owner, permission_preview, email_delivery } = await fetchServerMeta(
+    const { team_secret_types: types, two_factor, passkeys, wrapped_secrets_cas, billing_enabled, multi_owner, permission_preview, email_delivery, account_lifecycle } = await fetchServerMeta(
       "common.error.failedToLoadServerCapabilities",
     );
     fetchedAt = Date.now();
@@ -56,6 +58,7 @@ async function loadCapabilities(): Promise<void> {
       multiOwner: multi_owner === true,
       permissionPreview: permission_preview === true,
       emailDelivery: email_delivery !== false,
+      accountLifecycle: account_lifecycle === true,
       ...(Array.isArray(types)
         ? { advertisedSecretTypes: types.filter((t): t is string => typeof t === "string"), refusedSecretTypes: [] }
         : { advertisedSecretTypes: null }),

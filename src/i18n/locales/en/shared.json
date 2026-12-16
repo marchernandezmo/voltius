@@ -22,6 +22,32 @@
       "ownsTeamWithMembers": "You are the only Owner of a team that still has other members ({{teams}}). Make another member an Owner, remove the members or delete the team, then try again.",
       "subscriptionCancelFailed": "Your subscription could not be cancelled, so your account was not deleted. Try again in a few minutes, or contact support."
     },
+    "accountLifecycle": {
+      "suspend": "Suspend account",
+      "suspendSub": "Keep your email, handle and encrypted cloud data reserved until you reactivate",
+      "suspendTitle": "Temporarily suspend your account?",
+      "suspendMessage": "Suspension ends all cloud sessions and prevents cloud sign-in and sync. Your email, handle and encrypted cloud data remain reserved; reactivate whenever you want with your master password and a verification code.",
+      "localNote": "Local vault data on this device is not erased. Other devices may still have offline copies. Export any important unsynced data before making account changes.",
+      "suspendedTitle": "Account suspended",
+      "suspended": "Your cloud account is suspended. Sign in again when you want to reactivate it.",
+      "typeToConfirm": "Type {{keyword}} or your account email to confirm",
+      "masterPassword": "Master password",
+      "sendCode": "Send verification code",
+      "resendCode": "Request a new code",
+      "emailCode": "Enter the six-digit code sent to your account email. It expires in 10 minutes.",
+      "codeRequired": "Email confirmation is required. Update Voltius or reopen this dialog and request a code.",
+      "invalidCode": "That verification code is invalid, expired or already used. Request a new code if needed.",
+      "rateLimited": "Please wait before requesting another code or trying again.",
+      "mailUnavailable": "The server cannot send verification email. Check the email configuration or contact support.",
+      "confirmationMismatch": "The typed confirmation does not match your account.",
+      "ownsTeam": "Transfer ownership of your teams before suspending your account.",
+      "renewingSubscription": "Cancel your renewing subscription before suspending your account.",
+      "wrongPassword": "Incorrect master password.",
+      "failed": "Account action failed (error {{status}}). Try again later.",
+      "working": "Please wait…",
+      "reactivate": "Reactivate account",
+      "reactivatePrompt": "This account is voluntarily suspended. Send a verification code to your account email to reactivate it, then sign in normally."
+    },
     "errorBanner": {
       "dismiss": "dismiss"
     },

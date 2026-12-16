@@ -30,12 +30,24 @@ export class TwoFactorRequiredError<T = unknown> extends Error {
   }
 }
 
+/** An account was voluntarily suspended. Reactivation itself grants no login session. */
+export class AccountReactivationRequiredError<T = unknown> extends Error {
+  constructor(
+    readonly sendCode: () => Promise<string>,
+    readonly complete: (challengeId: string, code: string) => Promise<T>,
+  ) { super(i18n.t("shared.accountLifecycle.reactivatePrompt")); }
+}
+
 /** `work` then `then`, also when `work` stops for a second factor and resumes later. */
 export async function afterSecondFactor<T, R>(work: () => Promise<T>, then: (result: T) => Promise<R>): Promise<R> {
   let result: T;
   try {
     result = await work();
   } catch (e) {
+    if (e instanceof AccountReactivationRequiredError) {
+      const step = e as AccountReactivationRequiredError<T>;
+      throw new AccountReactivationRequiredError(step.sendCode, (id, code) => afterSecondFactor(() => step.complete(id, code), then));
+    }
     if (!(e instanceof TwoFactorRequiredError)) throw e;
     const step = e as TwoFactorRequiredError<T>;
     throw new TwoFactorRequiredError(step.methods, (proof) => afterSecondFactor(() => step.complete(proof), then), step.openPasskey);

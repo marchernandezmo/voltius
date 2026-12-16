@@ -30,7 +30,7 @@ vi.mock("@/services/sync", () => ({ push: vi.fn(async () => undefined), isSyncPa
 vi.mock("@/services/teamDataManager", () => ({ onSessionEnd: vi.fn() }));
 vi.mock("@/services/savedAccounts", () => ({ removeSavedAccount: vi.fn(async () => undefined) }));
 
-import { deleteAccount } from "./account";
+import { deleteAccount, requestAccountActionCode, suspendAccount } from "./account";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -82,4 +82,44 @@ test("an expired session surfaces without wiping the device", async () => {
   h.fetchAuth.mockRejectedValueOnce(new Error("common.error.sessionExpired"));
   await expect(deleteAccount()).rejects.toThrow("common.error.sessionExpired");
   expect(h.resetVault).not.toHaveBeenCalled();
+});
+
+
+test("deletion sends the issued challenge and email code to the server", async () => {
+  h.fetchAuth.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await deleteAccount({ challenge_id: "challenge", email_code: "000123" });
+  expect(h.fetchAuth).toHaveBeenCalledWith("https://api.example.test/v1/auth/account", {
+    method: "DELETE", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ challenge_id: "challenge", email_code: "000123" }),
+  });
+  expect(h.resetVault).toHaveBeenCalled();
+});
+
+test("requests a code using the derived authentication key, never the master password", async () => {
+  h.invoke.mockImplementation(async (cmd: string, args: Record<string, unknown> = {}) =>
+    cmd === "keychain_get" ? h.store[args.key as string] ?? null : cmd === "derive_keys" ? { auth_key: "derived", enc_key: [] } : undefined);
+  h.fetchAuth.mockResolvedValueOnce(new Response(JSON.stringify({ challenge_id: "challenge" }), { status: 200 }));
+  await expect(requestAccountActionCode("delete", "DELETE", "secret password")).resolves.toBe("challenge");
+  expect(h.fetchAuth).toHaveBeenCalledWith("https://api.example.test/v1/auth/account/confirmation", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "delete", confirmation: "DELETE", auth_key: "derived" }),
+  });
+  expect(h.resetVault).not.toHaveBeenCalled();
+});
+
+test("a refused suspension leaves local data untouched", async () => {
+  h.fetchAuth.mockResolvedValueOnce(new Response(JSON.stringify({ error: "ACCOUNT_SUSPENSION_OWNS_TEAM" }), { status: 409 }));
+  await expect(suspendAccount({ challenge_id: "challenge", email_code: "000123" })).rejects.toThrow("shared.accountLifecycle.ownsTeam");
+  expect(h.resetVault).not.toHaveBeenCalled();
+  expect(h.invoke).not.toHaveBeenCalledWith("keychain_delete", expect.anything());
+});
+
+
+test("a successful suspension locks but never erases the local vault", async () => {
+  h.fetchAuth.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await suspendAccount({ challenge_id: "challenge", email_code: "000123" });
+  expect(h.resetVault).not.toHaveBeenCalled();
+  expect(h.invoke).toHaveBeenCalledWith("keychain_delete", { key: "jwt" });
+  expect(h.invoke).toHaveBeenCalledWith("keychain_delete", { key: "refresh_token" });
+  expect(h.invoke).toHaveBeenCalledWith("app_lock_set", { kind: "vault" });
 });

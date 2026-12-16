@@ -20,6 +20,7 @@ import { AvailableWithPlan } from "@/components/shared/AvailableWithPlan";
 import { useSeatReadout } from "@/hooks/useSeatReadout";
 import { seatsUsedText } from "@/services/seatMath";
 import { formatOptionalDate, SHORT_DATE } from "@/utils/localeFormat";
+import { useServerCapability, useServerEmailDelivery } from "@/services/serverCapabilities";
 import { DeleteAccountModal } from "@/components/shared/DeleteAccountModal";
 
 export default function MobileAccountPage() {
@@ -41,6 +42,9 @@ export default function MobileAccountPage() {
   const [me, setMe] = useState<MeResponse | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const [suspendingAccount, setSuspendingAccount] = useState(false);
+  const lifecycle = useServerCapability("accountLifecycle");
+  const emailDelivery = useServerEmailDelivery();
   const [checkoutBusy, setCheckoutBusy] = useState(false);
   const { requestSignOut, signOutConfirm } = useSignOutConfirm();
 
@@ -200,6 +204,7 @@ export default function MobileAccountPage() {
               {t("mobile.account.signOut")}
             </button>
           )}
+          {signedIn && !confirming && lifecycle && emailDelivery && <button type="button" className="mt-3 w-full h-11 rounded-xl text-sm font-medium flex items-center justify-center gap-2" onClick={() => setSuspendingAccount(true)}><Icon icon="lucide:pause-circle" width={16} />{t("shared.accountLifecycle.suspend")}</button>}
           {signedIn && !confirming && (
             <button
               data-account-delete
@@ -213,6 +218,7 @@ export default function MobileAccountPage() {
           )}
         </div>
         {signOutConfirm}
+        {suspendingAccount && <DeleteAccountModal action="suspend" onCancel={() => setSuspendingAccount(false)} onDeleted={() => window.location.reload()} />}
         {deletingAccount && (
           <DeleteAccountModal onCancel={() => setDeletingAccount(false)} onDeleted={() => window.location.reload()} />
         )}

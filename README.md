@@ -257,6 +257,8 @@ We offer three levels of security to fit your workflow:
 
 - **Voltius Account:** A free account pairs your devices automatically for local network sync and enables My Devices file transfer. Voltius Cloud (Pro) adds E2EE sync through the Voltius server, so your devices stay in sync even when they are never online together, plus an encrypted backup.
 
+Cloud accounts can be suspended voluntarily on servers that support account lifecycle verification with email delivery. Suspension preserves the email, handle and encrypted server data while revoking cloud sessions; sign in with your master password and verify your email to reactivate. It never wipes the local vault. Permanent account deletion requires typed confirmation, the master password and an emailed code on email-enabled supported servers. Older or email-disabled self-hosted servers retain their previous deletion flow.
+
 ### Web Portal
 
 Account registration and login at [app.voltius.app](https://app.voltius.app) are also fully E2EE. The same `voltius-crypto` crate is compiled to WebAssembly and runs entirely in your browser — key derivation (Argon2id + HKDF-SHA256) happens client-side before anything touches the network. The server only ever receives an `auth_key`, never your password or encryption key.

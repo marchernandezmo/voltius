@@ -26,6 +26,7 @@ import ChangeMasterPasswordModal from "./ChangeMasterPasswordModal";
 import { TwoFactorSettings } from "./TwoFactorSettings";
 import { ActiveSessionsSettings } from "./ActiveSessionsSettings";
 import { formatOptionalDate, SHORT_DATE } from "@/utils/localeFormat";
+import { useServerCapability, useServerEmailDelivery } from "@/services/serverCapabilities";
 import { DeleteAccountModal } from "@/components/shared/DeleteAccountModal";
 import { usePlatform } from "@/utils/platform";
 import { adjacentPlan, planFeatureLabel, planFeaturesFor, type PlanFeature } from "@/services/planFeatures";
@@ -52,6 +53,10 @@ export default function AccountSection() {
   const { requestSignOut, signOutConfirm } = useSignOutConfirm((e) => setError(e instanceof Error ? e.message : String(e)));
   const [showChangePassword, setShowChangePassword] = useState(false);
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [showSuspendAccount, setShowSuspendAccount] = useState(false);
+  const lifecycle = useServerCapability("accountLifecycle");
+  const emailDelivery = useServerEmailDelivery();
+  const canSuspend = lifecycle && emailDelivery;
   const [me, setMe] = useState<MeResponse | null>(null);
   const [twoFactorEnabled, setTwoFactorEnabled] = useState<boolean | null>(null);
   const [allowStrangerInvites, setAllowStrangerInvites] = useState(true);
@@ -241,6 +246,9 @@ export default function AccountSection() {
               }}
             />
           )}
+          {mode === "server" && canSuspend && (
+            <ActionItem icon="lucide:pause-circle" label={t("shared.accountLifecycle.suspend")} sub={t("shared.accountLifecycle.suspendSub")} onClick={() => setShowSuspendAccount(true)} />
+          )}
           {mode === "server" && (
             <ActionItem
               icon="lucide:user-x"
@@ -287,6 +295,7 @@ export default function AccountSection() {
 
       {signOutConfirm}
 
+      {showSuspendAccount && <DeleteAccountModal action="suspend" onCancel={() => setShowSuspendAccount(false)} onDeleted={() => window.location.reload()} />}
       {showDeleteAccount && (
         <DeleteAccountModal onCancel={() => setShowDeleteAccount(false)} onDeleted={() => window.location.reload()} />
       )}

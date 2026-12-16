@@ -87,7 +87,7 @@ import {
 } from "./account";
 import { VaultUnreadableError } from "./vaultErrors";
 import { clearSessionRevoked, tryRefreshJwt } from "./authTokens";
-import { TwoFactorRequiredError } from "./twoFactorProof";
+import { TwoFactorRequiredError, AccountReactivationRequiredError } from "./twoFactorProof";
 import { EmailUndeliverableError } from "@/utils/emailVerification";
 import { storedServerUrl } from "@/utils/serverInstance";
 import { GLOBAL_PROXY_PASSWORD_KEY } from "./teamVaultSecretKeys";
@@ -1410,4 +1410,26 @@ test("a stored password that opens nothing either is an unreadable vault", async
   await expect(login("new")).rejects.toThrow(VaultUnreadableError);
   expect(h.seq).not.toContain("secrets_rekey");
   expect(h.sessionKey).toEqual([8, 8, 8]);
+});
+
+
+test("reactivation requires explicit email verification and still completes normal two-factor sign-in", async () => {
+  h.store.server_url = S;
+  h.auth.auth_challenge = authAnswer.accountId("acc");
+  h.auth.auth_login = authAnswer.refused(403, "ACCOUNT_VOLUNTARILY_SUSPENDED");
+  const refusal = await login("pw", "a@b.co", S).then(() => null, (e: unknown) => e);
+  expect(refusal).toBeInstanceOf(AccountReactivationRequiredError);
+  const step = refusal as AccountReactivationRequiredError;
+  expect(h.store.jwt).toBeUndefined();
+  expect(h.sent["/auth/account/reactivate/request"]).toBeUndefined();
+  h.http["/auth/account/reactivate/request"] = ok({ challenge_id: "CH" });
+  h.http["/auth/account/reactivate"] = ok();
+  expect(await step.sendCode()).toBe("CH");
+  expect(h.sent["/auth/account/reactivate/request"]).toEqual({ account_id: "acc", auth_key: "AUTH", confirmation: "REACTIVATE" });
+  secondStep(authAnswer.session({ ...TOKENS, wrapped_user_secrets: "WRAPPED" }));
+  const next = await challengeFrom(step.complete("CH", "000123"));
+  expect(h.sent["/auth/account/reactivate"]).toEqual({ account_id: "acc", auth_key: "AUTH", challenge_id: "CH", email_code: "000123" });
+  expect(h.store.jwt).toBeUndefined();
+  await next.complete({ code: "123456" });
+  expect(h.store.jwt).toBe("JWT");
 });
