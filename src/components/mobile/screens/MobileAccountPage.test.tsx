@@ -30,7 +30,7 @@ vi.mock("@/services/account", async (orig) => ({
 const billing = vi.hoisted(() => ({ enabled: true }));
 const startTrialOrCheckout = vi.hoisted(() => vi.fn(async () => true));
 vi.mock("@/services/promos", () => ({ startTrialOrCheckout }));
-vi.mock("@/services/serverCapabilities", () => ({ useServerBillingEnabled: () => billing.enabled }));
+vi.mock("@/services/serverCapabilities", () => ({ useServerBillingEnabled: () => billing.enabled, useServerCapability: () => false, useServerEmailDelivery: () => false }));
 
 import "@/i18n";
 import MobileAccountPage from "./MobileAccountPage";
